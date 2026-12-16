@@ -1,0 +1,40 @@
+name: ALERTA o servidor parou
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      simular_falha:
+        description: "Simular uma falha, para testar o e-mail"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: alerta
+  cancel-in-progress: false
+
+jobs:
+  conferir:
+    name: Conferir o endereço
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Conferir
+        env:
+          ENDERECO: ${{ inputs.simular_falha && 'https://api.gestormoney.com/teste-do-alerta' || 'https://api.gestormoney.com/functions/v1/whatsapp-webhook-v2?health=1' }}
+        run: |
+          for tentativa in 1 2 3 4; do
+            codigo=$(curl -sS -o /dev/null -m 30 -w '%{http_code}' "$ENDERECO") || true
+            echo "Tentativa $tentativa: resposta $codigo"
+            if [ "$codigo" = "200" ]; then exit 0; fi
+            if [ "$tentativa" != "4" ]; then sleep 45; fi
+          done
+          if [ "$codigo" = "000" ]; then
+            echo "::error::O servidor não respondeu em 4 tentativas. Pode estar parado."
+          else
+            echo "::error::O servidor respondeu $codigo em vez de 200. Ele está de pé, mas algo no caminho falhou."
+          fi
+          exit 1
